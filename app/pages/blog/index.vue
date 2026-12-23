@@ -1,32 +1,15 @@
 <script setup lang="ts">
-import { ArrowLeft, ArrowRight, Calendar, Clock, BookOpen } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, Calendar, Clock, BookOpen, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { blogPosts } from '~~/shared/blogPosts'
 
+const route = useRoute()
+const router = useRouter()
 const { locale } = useI18n()
 const localePath = useLocalePath()
 
 const isAr = computed(() => locale.value === 'ar')
 const siteUrl = 'https://codeflowweb.com'
-
-useSeoMeta({
-  title: () => (isAr.value ? 'المدونة والمقالات التقنية' : 'Blog & Technical Insights'),
-  ogTitle: () => (isAr.value ? 'مدونة كود فلو | مقالات تطوير الويب والسيو وزيادة المبيعات' : 'CodeFlow Blog | Web Development, SEO & CRO Insights'),
-  description: () =>
-    isAr.value
-      ? 'مقالات عملية حول تسريع المواقع، تحسين محركات البحث، وأتمتة الأعمال لزيادة مبيعاتك عبر الإنترنت.'
-      : 'Actionable articles on web performance, technical SEO, and business automation to grow your online revenue.',
-  ogDescription: () =>
-    isAr.value
-      ? 'مقالات عملية حول تسريع المواقع، تحسين محركات البحث، وأتمتة الأعمال لزيادة مبيعاتك عبر الإنترنت.'
-      : 'Actionable articles on web performance, technical SEO, and business automation to grow your online revenue.',
-  ogUrl: () => `${siteUrl}${localePath('/blog')}`,
-  twitterCard: 'summary_large_image',
-  twitterTitle: () => (isAr.value ? 'مدونة كود فلو | مقالات تطوير الويب والسيو' : 'CodeFlow Blog | Web Development & SEO Insights'),
-  twitterDescription: () =>
-    isAr.value
-      ? 'مقالات عملية حول تسريع المواقع، تحسين محركات البحث، وأتمتة الأعمال لزيادة مبيعاتك عبر الإنترنت.'
-      : 'Actionable articles on web performance, technical SEO, and business automation to grow your online revenue.',
-})
+const pageSize = 9
 
 const localizedPosts = computed(() =>
   blogPosts.map((post) => ({
@@ -36,6 +19,87 @@ const localizedPosts = computed(() =>
     ...(isAr.value ? post.ar : post.en),
   }))
 )
+
+const totalPosts = computed(() => localizedPosts.value.length)
+const totalPages = computed(() => Math.max(1, Math.ceil(totalPosts.value / pageSize)))
+
+const currentPage = computed(() => {
+  const raw = Number(route.query.page)
+  if (!Number.isFinite(raw) || raw < 1) return 1
+  return Math.min(Math.floor(raw), totalPages.value)
+})
+
+const paginatedPosts = computed(() => {
+  const start = (currentPage.value - 1) * pageSize
+  return localizedPosts.value.slice(start, start + pageSize)
+})
+
+const rangeStart = computed(() => (totalPosts.value === 0 ? 0 : (currentPage.value - 1) * pageSize + 1))
+const rangeEnd = computed(() => Math.min(currentPage.value * pageSize, totalPosts.value))
+
+const visiblePages = computed<Array<number | '...'>>(() => {
+  const total = totalPages.value
+  const current = currentPage.value
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1)
+  }
+  const pages: Array<number | '...'> = [1]
+  if (current > 3) pages.push('...')
+  const start = Math.max(2, current - 1)
+  const end = Math.min(total - 1, current + 1)
+  for (let p = start; p <= end; p++) pages.push(p)
+  if (current < total - 2) pages.push('...')
+  pages.push(total)
+  return pages
+})
+
+const goToPage = async (page: number) => {
+  const target = Math.min(Math.max(1, page), totalPages.value)
+  if (target === currentPage.value) return
+  const query = { ...route.query }
+  if (target === 1) {
+    delete query.page
+  } else {
+    query.page = String(target)
+  }
+  await router.push({ path: route.path, query })
+  if (import.meta.client) {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+}
+
+const pageUrl = computed(() =>
+  currentPage.value > 1
+    ? `${siteUrl}${localePath('/blog')}?page=${currentPage.value}`
+    : `${siteUrl}${localePath('/blog')}`
+)
+
+useSeoMeta({
+  title: () =>
+    currentPage.value > 1
+      ? isAr.value
+        ? `المدونة والمقالات التقنية - صفحة ${currentPage.value}`
+        : `Blog & Technical Insights - Page ${currentPage.value}`
+      : isAr.value
+        ? 'المدونة والمقالات التقنية'
+        : 'Blog & Technical Insights',
+  ogTitle: () => (isAr.value ? 'مدونة كود فلو | مقالات تطوير الويب والسيو وزيادة المبيعات' : 'CodeFlow Blog | Web Development, SEO & CRO Insights'),
+  description: () =>
+    isAr.value
+      ? 'مقالات عملية حول تسريع المواقع، تحسين محركات البحث، وأتمتة الأعمال لزيادة مبيعاتك عبر الإنترنت.'
+      : 'Actionable articles on web performance, technical SEO, and business automation to grow your online revenue.',
+  ogDescription: () =>
+    isAr.value
+      ? 'مقالات عملية حول تسريع المواقع، تحسين محركات البحث، وأتمتة الأعمال لزيادة مبيعاتك عبر الإنترنت.'
+      : 'Actionable articles on web performance, technical SEO, and business automation to grow your online revenue.',
+  ogUrl: () => pageUrl.value,
+  twitterCard: 'summary_large_image',
+  twitterTitle: () => (isAr.value ? 'مدونة كود فلو | مقالات تطوير الويب والسيو' : 'CodeFlow Blog | Web Development & SEO Insights'),
+  twitterDescription: () =>
+    isAr.value
+      ? 'مقالات عملية حول تسريع المواقع، تحسين محركات البحث، وأتمتة الأعمال لزيادة مبيعاتك عبر الإنترنت.'
+      : 'Actionable articles on web performance, technical SEO, and business automation to grow your online revenue.',
+})
 
 const blogSchema = computed(() => ({
   '@context': 'https://schema.org',
@@ -118,7 +182,7 @@ useHead({
       <!-- Articles Grid -->
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
         <article
-          v-for="post in localizedPosts"
+          v-for="post in paginatedPosts"
           :key="post.slug"
           class="group bg-white dark:bg-slate-900/60 rounded-3xl overflow-hidden border border-slate-200 dark:border-slate-800 hover:border-primary-500/50 transition-all duration-300 hover:-translate-y-1.5 shadow-sm hover:shadow-2xl flex flex-col"
         >
@@ -170,6 +234,63 @@ useHead({
           </div>
         </article>
       </div>
+
+      <!-- Pagination Controls -->
+      <nav
+        v-if="totalPosts > 0"
+        aria-label="Blog pagination"
+        class="mt-14 flex flex-col sm:flex-row items-center justify-between gap-4 pt-8 border-t border-slate-200 dark:border-slate-800"
+      >
+        <p class="text-sm text-slate-600 dark:text-slate-400 font-medium">
+          {{
+            isAr
+              ? `عرض ${rangeStart}–${rangeEnd} من أصل ${totalPosts} مقالاً (صفحة ${currentPage} من ${totalPages})`
+              : `Showing ${rangeStart}–${rangeEnd} of ${totalPosts} articles (Page ${currentPage} of ${totalPages})`
+          }}
+        </p>
+
+        <div v-if="totalPages > 1" class="flex items-center gap-2">
+          <button
+            type="button"
+            :disabled="currentPage <= 1"
+            @click="goToPage(currentPage - 1)"
+            class="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl text-sm font-bold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-primary-500 disabled:opacity-40 disabled:pointer-events-none transition-colors"
+          >
+            <ChevronRight v-if="isAr" class="w-4 h-4" />
+            <ChevronLeft v-else class="w-4 h-4" />
+            <span>{{ isAr ? 'السابق' : 'Previous' }}</span>
+          </button>
+
+          <template v-for="(item, idx) in visiblePages" :key="`${item}-${idx}`">
+            <span v-if="item === '...'" class="px-2 text-slate-400 font-bold select-none">...</span>
+            <button
+              v-else
+              type="button"
+              @click="goToPage(item)"
+              :aria-current="item === currentPage ? 'page' : undefined"
+              class="min-w-[40px] h-10 px-3 rounded-xl text-sm font-bold transition-all border"
+              :class="
+                item === currentPage
+                  ? 'bg-primary-600 text-white border-gold/60 shadow-md'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-primary-500'
+              "
+            >
+              {{ item }}
+            </button>
+          </template>
+
+          <button
+            type="button"
+            :disabled="currentPage >= totalPages"
+            @click="goToPage(currentPage + 1)"
+            class="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl text-sm font-bold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-primary-500 disabled:opacity-40 disabled:pointer-events-none transition-colors"
+          >
+            <span>{{ isAr ? 'التالي' : 'Next' }}</span>
+            <ChevronLeft v-if="isAr" class="w-4 h-4" />
+            <ChevronRight v-else class="w-4 h-4" />
+          </button>
+        </div>
+      </nav>
     </div>
   </div>
 </template>
